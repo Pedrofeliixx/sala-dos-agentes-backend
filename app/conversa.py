@@ -12,24 +12,27 @@ from app.orquestrador import (
 def rodar_conversa(mensagem: str, emissor: Emissor, historico: list[dict] | None = None) -> str:
     emissor.emitir("cliente_chegou", agente=ORQUESTRADOR_ID)
     causa = None
+    execucao_resposta = None  # o consumo da recepção, quando o próximo evento é a resposta ao cliente
 
     try:
         rota = rotear(mensagem, historico)
         if rota["tipo"] == "encaminhar":
             especialista = ESPECIALISTAS[rota["especialista"]]
-            emissor.emitir("delegacao", agente=especialista.id)
+            emissor.emitir("delegacao", agente=especialista.id, execucao=rota["execucao"])
             resultado = rodar_agente(especialista, mensagem, emissor, historico)
             resposta, status, causa = conferir(resultado, emissor)
         elif rota["tipo"] == "fora_do_escopo":
             resposta, status = rota["texto"], "fora_do_escopo"
+            execucao_resposta = rota["execucao"]
         else:
             resposta, status, causa = MENSAGEM_TRANSFERENCIA, "erro", "rota_invalida"
+            execucao_resposta = rota["execucao"]
 
     except Exception as erro:
         print(f"  ERRO: {erro}")
         resposta, status, causa = MENSAGEM_TRANSFERENCIA, "erro", "excecao"
 
-    emissor.emitir("resposta_cliente", agente=ORQUESTRADOR_ID, status=status, causa=causa)
+    emissor.emitir("resposta_cliente", agente=ORQUESTRADOR_ID, status=status, causa=causa, execucao=execucao_resposta)
     emissor.emitir("conversa_encerrada")
     return resposta
 

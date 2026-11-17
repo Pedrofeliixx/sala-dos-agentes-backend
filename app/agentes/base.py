@@ -7,7 +7,7 @@ from anthropic import Anthropic
 from dotenv import load_dotenv
 
 from app.eventos import Emissor
-from app.gastos import registrar_uso
+from app.gastos import montar_execucao, registrar_uso
 
 load_dotenv()
 
@@ -51,6 +51,7 @@ def rodar_agente(agente: Agente, mensagem: str, emissor: Emissor, historico: lis
             messages=mensagens,
         )
         gasto_hoje = registrar_uso(resposta.usage)
+        execucao = montar_execucao(agente.modelo, resposta.usage)
         print(
             f"  [{agente.id} volta {volta}] stop_reason={resposta.stop_reason} "
             f"tokens entrada={resposta.usage.input_tokens} saída={resposta.usage.output_tokens} "
@@ -58,7 +59,7 @@ def rodar_agente(agente: Agente, mensagem: str, emissor: Emissor, historico: lis
         )
 
         if resposta.stop_reason != "tool_use":
-            emissor.emitir("resposta_agente", agente=agente.id, status="ok")
+            emissor.emitir("resposta_agente", agente=agente.id, status="ok", execucao=execucao)
             texto = "".join(bloco.text for bloco in resposta.content if bloco.type == "text")
             return {"status": "ok", "texto": texto}
 
@@ -84,7 +85,9 @@ def rodar_agente(agente: Agente, mensagem: str, emissor: Emissor, historico: lis
                 duracao_ms=duracao_ms,
                 funcao=bloco.name if bloco.name in agente.executores else None,
                 causa=resultado.get("causa", "outro") if erro else None,
+                execucao=execucao,
             )
+            execucao = None  # só o primeiro evento depois da chamada leva o consumo
             print(f"  <- status={resultado['status']}")
             resultados.append(
                 {

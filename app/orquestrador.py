@@ -2,7 +2,7 @@ from app.agentes.base import MODELO_ECONOMICO, cliente
 from app.agentes.notas import AGENTE_NOTAS
 from app.agentes.pedidos import AGENTE_PEDIDOS
 from app.eventos import Emissor
-from app.gastos import registrar_uso
+from app.gastos import montar_execucao, registrar_uso
 
 ORQUESTRADOR_ID = "recepcao"
 MENSAGEM_TRANSFERENCIA = "Não consegui concluir o atendimento. Vou te passar para um atendente."
@@ -52,8 +52,10 @@ def rotear(mensagem: str, historico: list[dict] | None = None) -> dict:
         system=SYSTEM_RECEPCAO,
         tools=[FERRAMENTA_ENCAMINHAR],
         tool_choice={"type": "any"},
-        messages=list(historico or []) + [{"role": "user", "content": mensagem}],    )
+        messages=list(historico or []) + [{"role": "user", "content": mensagem}],
+    )
     gasto_hoje = registrar_uso(resposta.usage)
+    execucao = montar_execucao(MODELO_ECONOMICO, resposta.usage)
     print(
         f"  [recepcao] stop_reason={resposta.stop_reason} "
         f"tokens entrada={resposta.usage.input_tokens} saída={resposta.usage.output_tokens} "
@@ -66,12 +68,12 @@ def rotear(mensagem: str, historico: list[dict] | None = None) -> dict:
             motivo = bloco.input.get("motivo", "")
             print(f"  [recepcao] -> {especialista} ({motivo})")
             if especialista == SEM_ESPECIALISTA:
-                return {"tipo": "fora_do_escopo", "texto": MENSAGEM_FORA_DO_ESCOPO}
+                return {"tipo": "fora_do_escopo", "texto": MENSAGEM_FORA_DO_ESCOPO, "execucao": execucao}
             if especialista not in ESPECIALISTAS:
-                return {"tipo": "erro"}
-            return {"tipo": "encaminhar", "especialista": especialista}
+                return {"tipo": "erro", "execucao": execucao}
+            return {"tipo": "encaminhar", "especialista": especialista, "execucao": execucao}
 
-    return {"tipo": "erro"}
+    return {"tipo": "erro", "execucao": execucao}
 
 
 def conferir(resultado: dict, emissor: Emissor) -> tuple[str, str, str | None]:

@@ -2,12 +2,12 @@ import json
 import time
 from dataclasses import dataclass, field
 from typing import Callable
-from app.gastos import registrar_uso
 
 from anthropic import Anthropic
 from dotenv import load_dotenv
 
 from app.eventos import Emissor
+from app.gastos import registrar_uso
 
 load_dotenv()
 
@@ -32,11 +32,11 @@ class Agente:
 def executar_ferramenta(agente: Agente, nome: str, parametros: dict) -> dict:
     executor = agente.executores.get(nome)
     if executor is None:
-        return {"ok": False, "status": "erro", "mensagem": f"ferramenta desconhecida: {nome}"}
+        return {"ok": False, "status": "erro", "causa": "ferramenta_desconhecida", "mensagem": f"ferramenta desconhecida: {nome}"}
     try:
         return executor(**parametros)
     except Exception as erro:
-        return {"ok": False, "status": "erro", "mensagem": str(erro)}
+        return {"ok": False, "status": "erro", "causa": "excecao", "mensagem": str(erro)}
 
 
 def rodar_agente(agente: Agente, mensagem: str, emissor: Emissor, historico: list[dict] | None = None) -> dict:
@@ -72,13 +72,18 @@ def rodar_agente(agente: Agente, mensagem: str, emissor: Emissor, historico: lis
             inicio = time.perf_counter()
             resultado = executar_ferramenta(agente, bloco.name, bloco.input)
             duracao_ms = round((time.perf_counter() - inicio) * 1000)
+            objeto = agente.objetos.get(bloco.name)
+            if objeto is None:
+                print(f"  AVISO: {bloco.name} não tem objeto na sala; o evento sai sem o campo ferramenta")
+            erro = resultado["status"] == "erro"
             emissor.emitir(
                 "ferramenta",
                 agente=agente.id,
-                ferramenta=agente.objetos.get(bloco.name, bloco.name),
+                ferramenta=objeto,
                 status=resultado["status"],
                 duracao_ms=duracao_ms,
                 funcao=bloco.name if bloco.name in agente.executores else None,
+                causa=resultado.get("causa", "outro") if erro else None,
             )
             print(f"  <- status={resultado['status']}")
             resultados.append(
@@ -92,5 +97,5 @@ def rodar_agente(agente: Agente, mensagem: str, emissor: Emissor, historico: lis
 
         mensagens.append({"role": "user", "content": resultados})
 
-    emissor.emitir("resposta_agente", agente=agente.id, status="erro")
-    return {"status": "erro", "texto": "Não consegui concluir o atendimento. Vou te passar para um atendente."}
+    emissor.emitir("resposta_agente", agente=agente.id, status="erro", causa="limite_voltas")
+    return {"status": "erro", "causa": "limite_voltas", "texto": "Não consegui concluir o atendimento. Vou te passar para um atendente."}

@@ -74,9 +74,12 @@ def rotear(mensagem: str, historico: list[dict] | None = None) -> dict:
     return {"tipo": "erro"}
 
 
-def conferir(resultado: dict, emissor: Emissor) -> tuple[str, str]:
+def conferir(resultado: dict, emissor: Emissor) -> tuple[str, str, str | None]:
+    """Devolve (texto para o cliente, status, causa). A causa só existe quando o status é "erro"."""
     aprovado = resultado["status"] == "ok" and resultado["texto"].strip() != ""
-    emissor.emitir("conferencia", agente=ORQUESTRADOR_ID, status="ok" if aprovado else "erro")
     if aprovado:
-        return resultado["texto"], "ok"
-    return MENSAGEM_TRANSFERENCIA, "erro"
+        emissor.emitir("conferencia", agente=ORQUESTRADOR_ID, status="ok")
+        return resultado["texto"], "ok", None
+    causa = resultado.get("causa", "conferencia_reprovada")
+    emissor.emitir("conferencia", agente=ORQUESTRADOR_ID, status="erro", causa=causa)
+    return MENSAGEM_TRANSFERENCIA, "erro", causa

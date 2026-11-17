@@ -78,6 +78,7 @@ def rodar_agente(agente: Agente, mensagem: str, emissor: Emissor, historico: lis
                 ferramenta=agente.objetos.get(bloco.name, bloco.name),
                 status=resultado["status"],
                 duracao_ms=duracao_ms,
+                funcao=bloco.name if bloco.name in agente.executores else None,
             )
             print(f"  <- status={resultado['status']}")
             resultados.append(

@@ -24,10 +24,11 @@ O front-end (a sala) é do **Douglas Sanabre**. Este repositório é o back-end:
 5. [Números medidos](#números-medidos)
 6. [Como rodar](#como-rodar)
 7. [API](#api)
-8. [Contrato de eventos](#contrato-de-eventos)
-9. [Estrutura do projeto](#estrutura-do-projeto)
-10. [Limitações conhecidas](#limitações-conhecidas)
-11. [Próximos passos](#próximos-passos)
+8. [Servidor MCP](#servidor-mcp)
+9. [Contrato de eventos](#contrato-de-eventos)
+10. [Estrutura do projeto](#estrutura-do-projeto)
+11. [Limitações conhecidas](#limitações-conhecidas)
+12. [Próximos passos](#próximos-passos)
 
 ---
 
@@ -183,6 +184,36 @@ Toda recusa por regra traz um código estável em `erro`. O texto mostrado ao vi
 
 Os limites vêm de variáveis de ambiente (`LIMITE_MENSAGENS_POR_IP`, `TETO_GASTO_DIARIO_USD`). O custo usa a tabela oficial do Claude Haiku 4.5 (US$ 1 por milhão de tokens de entrada e US$ 5 por milhão de saída, conferida em 03/11/2026).
 
+## Servidor MCP
+
+As ferramentas fictícias da loja (`buscar_nota` e `consultar_pedido`) também estão disponíveis como **servidor MCP** (Model Context Protocol). Assim, qualquer cliente MCP (Claude Desktop, MCP Inspector ou outro agente) pode usá-las sem passar pela API da Sala.
+
+- Arquivo: `app/servidor_mcp.py`, com o SDK oficial `mcp` 2.x (`MCPServer`) e transporte stdio.
+- O servidor só embrulha as funções de `app/tools/`: a lógica e os dados são os mesmos que os especialistas usam.
+- A docstring de cada ferramenta vira a descrição que o modelo lê para decidir quando usá-la. Por isso a de `consultar_pedido` cita situação, rastreio **e** previsão de entrega.
+- Feito como prática do curso *Introduction to Model Context Protocol* (Claude Academy, dez/2026).
+
+```powershell
+py -m app.servidor_mcp        # sobe o servidor (fica aguardando um cliente pelo stdio)
+py -m scripts.testar_mcp      # cliente MCP de teste: lista as ferramentas e roda 5 casos
+```
+
+Saída do teste:
+
+```
+Ferramentas expostas: buscar_nota, consultar_pedido
+
+ok      buscar_nota {'numero': '1001'} -> status=ok (esperado ok) (segunda_via_disponivel=True)
+ok      buscar_nota {'pedido': '50003'} -> status=ok (esperado ok) (segunda_via_disponivel=False)
+ok      buscar_nota {} -> status=erro (esperado erro)
+ok      consultar_pedido {'numero': '50002'} -> status=ok (esperado ok)
+ok      consultar_pedido {'numero': '99999'} -> status=nao_encontrado (esperado nao_encontrado)
+
+5/5 casos passaram
+```
+
+Com Node.js instalado, dá para testar também no MCP Inspector: `npx @modelcontextprotocol/inspector py -m app.servidor_mcp`.
+
 ## Contrato de eventos
 
 Cada evento segue o `EventoSala` definido no front-end (Zod), espelhado aqui em Pydantic (`app/eventos.py`):
@@ -234,9 +265,11 @@ app/
 │   ├── notas.py       buscar_nota(numero | pedido)
 │   └── pedidos.py     consultar_pedido(numero)
 ├── dados/             notas.json e pedidos.json (fictícios)
+├── servidor_mcp.py    servidor MCP com buscar_nota e consultar_pedido
 └── pagina_teste.html  página para testar o SSE no navegador
 scripts/
-└── gravar_eventos.py  grava eventos reais para o front-end
+├── gravar_eventos.py  grava eventos reais para o front-end
+└── testar_mcp.py      cliente MCP de teste (5 casos com resultado esperado)
 docs/exemplos/
 └── eventos-reais.json conversas reais no formato EventoSala
 ```
@@ -246,7 +279,7 @@ docs/exemplos/
 - Conversas guardadas **na memória do processo**: somem ao reiniciar o servidor. Em produção, iriam para um Redis ou um banco.
 - Cada conexão SSE ocupa uma thread, e cada fila entrega um evento a um ouvinte só. Isso basta para a demo, não para muitos usuários.
 - O histórico enviado ao modelo é limitado às últimas 10 mensagens, para controlar custo.
-- Ainda sem testes automáticos (próximo passo).
+- Testes automáticos só para o servidor MCP (`scripts/testar_mcp.py`); o fluxo dos agentes ainda não tem.
 - Os contadores de limite por IP e de gasto também ficam em memória: zeram se o servidor reiniciar. Por isso, a última barreira é o limite de gasto configurado no console da Anthropic.
 
 ## Próximos passos
